@@ -94,6 +94,8 @@ export async function diagnoseSystemIssue(config: AppConfig, input: SystemIssueI
     "影响范围（单据数量、用户范围、首次发生时间）",
     "已尝试操作及结果（不得重复执行可能产生重复凭证的动作）",
   ].filter((value): value is string => Boolean(value));
+  const designEvidenceOnly = evidence.length > 0
+    && evidence.every((item) => /蓝图|方案/i.test(`${item.filename} ${item.title}`));
   return {
     system: input.system.trim(),
     module: optional(input.module),
@@ -106,7 +108,7 @@ export async function diagnoseSystemIssue(config: AppConfig, input: SystemIssueI
     missingInformation,
     conclusion: evidence.length ? "evidence_found" : "insufficient_evidence",
     safetyNote: evidence.length
-      ? "候选处理路径必须逐项核对引用来源；涉及过账、冲销、重推、开票或主数据修改时，不得仅凭相似故障自动执行。"
+      ? `候选处理路径必须逐项核对引用来源；涉及过账、冲销、重推、开票或主数据修改时，不得仅凭相似故障自动执行。${designEvidenceOnly ? "当前证据全部来自蓝图或方案，只能证明设计规则，不等于生产环境已经上线；必须核对当前版本和实际配置。" : ""}`
       : "知识库暂无可靠依据。请保留报错截图、事务码/页面、单据号和时间，转交对应系统支持人员，禁止猜测性修改生产数据。",
   };
 }

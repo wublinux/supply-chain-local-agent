@@ -319,6 +319,18 @@ describe("local knowledge pipeline", () => {
     expect(shortDump.evidence).toEqual([]);
   });
 
+  it("marks blueprint-only system guidance as unverified in production", async () => {
+    const config = await tempConfig();
+    await writeFile(path.join(dataPaths(config).inbox, "CRM销售蓝图.md"), "# CRM 销售蓝图\n发车申请无法提交时，设计规则要求检查信用余额、客户黑名单和首付款匹配。");
+    const [ingested] = await ingestItems(config, await buildInventory(config, false));
+    await reviewDocument(config, ingested!.documentId!, "approved", "测试审核");
+    const diagnosis = await diagnoseSystemIssue(config, {
+      system: "CRM+", symptom: "发车申请无法提交", processStage: "整机发车申请",
+    });
+    expect(diagnosis.conclusion).toBe("evidence_found");
+    expect(diagnosis.safetyNote).toContain("不等于生产环境已经上线");
+  });
+
   it("normalizes and persistently caches VesselFinder MMSI and port-call responses", async () => {
     const config = await tempConfig();
     const now = new Date("2026-08-13T12:00:00.000Z");
