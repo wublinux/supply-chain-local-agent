@@ -104,6 +104,8 @@ function normalizeEvent(item: VesselFinderPortCall | undefined, now: Date): Vess
     locode: stringOrNull(item?.LOCODE),
     ageHours: Number(hours.toFixed(2)),
     relativeTimeZh: relativeTimeZh(hours),
+    source: "vesselfinder_portcalls",
+    inferred: false,
   };
 }
 
@@ -193,19 +195,65 @@ export class VesselTrackingService {
     return { body, headers: response.headers };
   }
 
+  private digitrafficCache(mmsi: string, now: Date): VesselMovementSnapshot | null {
+    const db = openDatabase(this.config);
+    try {
+      const cached = db.prepare(`SELECT expires_at AS expiresAt, payload_json AS payloadJson
+        FROM vessel_cache WHERE provider = 'digitraffic' AND mmsi = ?`).get(mmsi) as {
+          expiresAt: string; payloadJson: string;
+        } | undefined;
+      if (!cached || new Date(cached.expiresAt) <= now) return null;
+      return { ...(JSON.parse(cached.payloadJson) as VesselMovementSnapshot), cacheHit: true };
+    } finally { db.close(); }
+  }
+
+  private storeDigitrafficCache(snapshot: VesselMovementSnapshot, now: Date): void {
+    const db = openDatabase(this.config);
+    try {
+      const ttlMinutes = Math.min(this.config.vesselCacheTtlMinutes, 1);
+      const expiresAt = new Date(now.valueOf() + ttlMinutes * 60_000).toISOString();
+      db.prepare(`INSERT INTO vessel_cache(provider, mmsi, fetched_at, expires_at, payload_json)
+        VALUES ('digitraffic', ?, ?, ?, ?)
+        ON CONFLICT(provider, mmsi) DO UPDATE SET fetched_at = excluded.fetched_at,
+          expires_at = excluded.expires_at, payload_json = excluded.payload_json`)
+        .run(snapshot.mmsi, snapshot.fetchedAt, expiresAt, JSON.stringify(snapshot));
+    } finally { db.close(); }
+  }
+
   async lookup(mmsi: string, options: { forceRefresh?: boolean } = {}): Promise<VesselMovementSnapshot> {
     const normalizedMmsi = mmsi.trim();
     if (!/^\d{9}$/.test(normalizedMmsi)) throw new Error("MMSI must contain exactly 9 digits");
     const now = this.now();
-    if (!options.forceRefresh && this.config.vesselDataProvider !== "vesselfinder") {
+    let staleLocal: VesselMovementSnapshot | null = null;
+    if (!options.forceRefresh && this.config.vesselDataProvider !== "vesselfinder" && this.config.vesselDataProvider !== "digitraffic") {
       const { AisStreamStore } = await import("./aisstream.js");
       const local = new AisStreamStore(this.config).lookup(normalizedMmsi, now);
       const isFresh = local?.current.ageMinutes !== null && local?.current.ageMinutes !== undefined
         && local.current.ageMinutes <= this.config.aisStreamMaxAgeMinutes;
-      if (local && (isFresh || this.config.vesselDataProvider === "aisstream" || !this.config.vesselFinderApiKey?.trim())) return local;
+      if (local && (isFresh || this.config.vesselDataProvider === "aisstream")) return local;
+      staleLocal = local;
       if (!local && this.config.vesselDataProvider === "aisstream") {
         throw new Error(`No local AISStream observation for MMSI ${normalizedMmsi}; add it to the watchlist and run the collector`);
       }
+    }
+    let digitrafficMessage = "Digitraffic 中没有该 MMSI 的芬兰水域记录";
+    if (this.config.vesselDataProvider === "hybrid" || this.config.vesselDataProvider === "digitraffic") {
+      if (!options.forceRefresh) {
+        const cached = this.digitrafficCache(normalizedMmsi, now);
+        if (cached) return cached;
+      }
+      try {
+        const { DigitrafficVesselService } = await import("./digitraffic.js");
+        const digitraffic = await new DigitrafficVesselService(this.config, this.fetchFn, this.now).lookup(normalizedMmsi);
+        if (digitraffic) {
+          this.storeDigitrafficCache(digitraffic, now);
+          return digitraffic;
+        }
+      } catch (error) {
+        digitrafficMessage = error instanceof Error ? error.message : String(error);
+        if (this.config.vesselDataProvider === "digitraffic") throw error;
+      }
+      if (this.config.vesselDataProvider === "digitraffic") throw new Error(digitrafficMessage);
     }
     const db = openDatabase(this.config);
     try {
@@ -217,7 +265,10 @@ export class VesselTrackingService {
         }
       }
       const apiKey = this.config.vesselFinderApiKey?.trim();
-      if (!apiKey) throw new Error("VESSELFINDER_API_KEY is not configured; obtain an official VesselFinder API key and set it locally");
+      if (!apiKey) {
+        if (staleLocal) return staleLocal;
+        throw new Error(`${digitrafficMessage}; VESSELFINDER_API_KEY is not configured; obtain an official VesselFinder API key or configure AISStream`);
+      }
       const base = this.config.vesselFinderBaseUrl.replace(/\/$/, "");
       const vesselUrl = new URL(`${base}/vessels`);
       vesselUrl.search = new URLSearchParams({

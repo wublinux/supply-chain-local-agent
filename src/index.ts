@@ -12,6 +12,8 @@ export { approveObsidianSyncReview, listObsidianSyncReviews, prepareObsidianSync
 export { diagnoseSystemIssue } from "./troubleshooting.js";
 export { relativeTimeZh, VesselTrackingService } from "./vessel.js";
 export { AisStreamCollector, AisStreamStore, parseAisStreamMessage } from "./aisstream.js";
+export { importNgaWorldPortIndex, inferAisPortTransitions, portCatalogStatus } from "./ports.js";
+export { DigitrafficVesselService } from "./digitraffic.js";
 export { buildSupplyChainMcpServer, serveSupplyChainMcp } from "./mcp-server.js";
 export { evaluateTroubleshooting } from "./evaluation.js";
 export type * from "./types.js";

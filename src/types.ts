@@ -37,7 +37,7 @@ export interface AppConfig {
   chunkSize: number;
   chunkOverlap: number;
   topK: number;
-  vesselDataProvider: "hybrid" | "vesselfinder" | "aisstream";
+  vesselDataProvider: "hybrid" | "vesselfinder" | "aisstream" | "digitraffic";
   vesselFinderApiKey?: string;
   vesselFinderBaseUrl: string;
   vesselCacheTtlMinutes: number;
@@ -46,6 +46,11 @@ export interface AppConfig {
   aisStreamApiKey?: string;
   aisStreamUrl: string;
   aisStreamMaxAgeMinutes: number;
+  aisHistoryDays: number;
+  aisPortRadiusNauticalMiles: number;
+  aisPortMinDwellMinutes: number;
+  digitrafficBaseUrl: string;
+  digitrafficUser: string;
 }
 
 export interface VesselPortEvent {
@@ -56,10 +61,12 @@ export interface VesselPortEvent {
   locode: string | null;
   ageHours: number;
   relativeTimeZh: string;
+  source: "vesselfinder_portcalls" | "digitraffic_portcalls" | "ais_geofence_inference";
+  inferred: boolean;
 }
 
 export interface VesselMovementSnapshot {
-  provider: "vesselfinder" | "aisstream";
+  provider: "vesselfinder" | "aisstream" | "digitraffic";
   mmsi: string;
   fetchedAt: string;
   cacheHit: boolean;

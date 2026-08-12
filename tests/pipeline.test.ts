@@ -20,6 +20,7 @@ import supplyChainHandoffExtension from "../extensions/supply-chain-kb.ts";
 import { diagnoseSystemIssue } from "../src/troubleshooting.js";
 import { VesselTrackingService } from "../src/vessel.js";
 import { AisStreamStore } from "../src/aisstream.js";
+import { importNgaWorldPortIndex, portCatalogStatus } from "../src/ports.js";
 import { buildSupplyChainMcpServer } from "../src/mcp-server.js";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 
@@ -358,8 +359,93 @@ describe("local knowledge pipeline", () => {
     expect(snapshot.warnings[0]).toContain("PortCalls");
   });
 
+  it("normalizes free Digitraffic AIS and Portnet events for Finnish waters", async () => {
+    const config = await tempConfig();
+    const now = new Date("2026-08-13T12:00:00Z");
+    const calls: string[] = [];
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      calls.push(`${url.pathname}${url.search}`);
+      if (url.pathname.endsWith("/locations")) return new Response(JSON.stringify({
+        dataUpdatedTime: "2026-08-13T11:59:00Z",
+        features: [{ mmsi: 230123456, geometry: { coordinates: [24.95, 60.17] }, properties: { mmsi: 230123456, sog: 0.1, cog: 360, navStat: 5, heading: 511, timestampExternal: Date.parse("2026-08-13T11:58:00Z") } }],
+      }), { status: 200 });
+      if (url.pathname.endsWith("/vessels/230123456")) return new Response(JSON.stringify({
+        mmsi: 230123456, name: "FINNISH TEST", imo: 9876543, callSign: "OITest", destination: "FIHEL",
+      }), { status: 200 });
+      return new Response(JSON.stringify({
+        dataUpdatedTime: "2026-08-13T11:50:00Z",
+        portCalls: [{ mmsi: 230123456, vesselName: "FINNISH TEST", portToVisit: "FI HEL", prevPort: "FI TKU", portCallTimestamp: "2026-08-13T11:00:00Z", portAreaDetails: [{ portAreaName: "Helsinki", ata: "2026-08-12T06:00:00Z", atd: "2026-08-13T08:00:00Z" }] }],
+      }), { status: 200 });
+    }) as typeof fetch;
+    const service = new VesselTrackingService({ ...config, vesselDataProvider: "digitraffic" }, fakeFetch, () => now);
+    const result = await service.lookup("230123456");
+    expect(result).toMatchObject({
+      provider: "digitraffic",
+      vessel: { name: "FINNISH TEST" },
+      current: { navigationStatus: "靠泊", courseDegrees: null, headingDegrees: null, ageMinutes: 2 },
+      latestArrival: { port: "Helsinki", locode: "FIHEL", source: "digitraffic_portcalls", inferred: false },
+      latestDeparture: { port: "Helsinki", source: "digitraffic_portcalls", inferred: false },
+    });
+    expect(calls).toHaveLength(3);
+    expect(result!.summaryZh).toContain("最近到港");
+    const cached = await service.lookup("230123456");
+    expect(cached.cacheHit).toBe(true);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("infers recent port arrival and departure from local AIS history and NGA WPI coordinates", async () => {
+    const config = await tempConfig();
+    const catalog = path.join(config.dataDir, "UpdatedPub150.csv");
+    await writeFile(catalog, [
+      "World Port Index Number,Main Port Name,Alternate Port Name,UN/LOCODE,Country Code,Latitude,Longitude",
+      '50000,"HONG KONG, VICTORIA",,HKHKG,HK,22.3000,114.1700',
+      "50000,SHENZHEN,,CNSZX,CN,22.5000,113.8500",
+      "invalid,BROKEN PORT,,,,,",
+    ].join("\n"));
+    const imported = await importNgaWorldPortIndex(config, catalog);
+    expect(imported).toMatchObject({ imported: 2, skipped: 1 });
+    expect(portCatalogStatus(config)).toMatchObject({ source: "nga_wpi", ports: 2 });
+
+    const store = new AisStreamStore(config);
+    const position = (time: string, latitude: number, longitude: number, speed: number, navStatus: number) => store.ingest({
+      MessageType: "PositionReport",
+      Metadata: { MMSI: 477123456, ShipName: "FREE HISTORY SHIP", time_utc: time },
+      Message: { PositionReport: { UserID: 477123456, Latitude: latitude, Longitude: longitude, Sog: speed, Cog: 90, TrueHeading: 90, NavigationalStatus: navStatus } },
+    }, new Date(time));
+    position("2026-08-10T00:00:00Z", 22.301, 114.171, 0, 5);
+    position("2026-08-10T00:20:00Z", 22.302, 114.172, 0.2, 5);
+    position("2026-08-10T02:00:00Z", 22.600, 114.600, 12, 0);
+
+    const snapshot = store.lookup("477123456", new Date("2026-08-13T00:00:00Z"));
+    expect(snapshot).toMatchObject({
+      provider: "aisstream",
+      latestArrival: { event: "arrival", port: "HONG KONG, VICTORIA", locode: "HKHKG", source: "ais_geofence_inference", inferred: true },
+      latestDeparture: { event: "departure", port: "HONG KONG, VICTORIA", source: "ais_geofence_inference", inferred: true },
+    });
+    expect(snapshot!.summaryZh).toContain("推断最近到港");
+    expect(snapshot!.warnings[0]).toContain("不是港口或船公司的官方 PortCalls");
+  });
+
   it("exposes the read-only vertical-agent tools over MCP", async () => {
     const config = await tempConfig();
+    const catalog = path.join(config.dataDir, "ports.csv");
+    await writeFile(catalog, "World Port Index Number,Main Port Name,UN/LOCODE,Country Code,Latitude,Longitude\n1,HONG KONG,HKHKG,HK,22.3000,114.1700\n");
+    await importNgaWorldPortIndex(config, catalog);
+    const now = new Date();
+    const store = new AisStreamStore(config);
+    for (const [minutesAgo, latitude, longitude, speed, navStatus] of [
+      [30, 22.301, 114.171, 0, 5],
+      [10, 22.302, 114.172, 0.2, 5],
+      [1, 22.600, 114.600, 12, 0],
+    ] as Array<[number, number, number, number, number]>) {
+      const timestamp = new Date(now.valueOf() - minutesAgo * 60_000).toISOString();
+      store.ingest({
+        MessageType: "PositionReport",
+        Metadata: { MMSI: 477123456, ShipName: "MCP TEST SHIP", time_utc: timestamp },
+        Message: { PositionReport: { UserID: 477123456, Latitude: latitude, Longitude: longitude, Sog: speed, NavigationalStatus: navStatus } },
+      }, new Date(timestamp));
+    }
     const server = buildSupplyChainMcpServer(new KnowledgeBase(config));
     const client = new Client({ name: "test-client", version: "1.0.0" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -369,6 +455,9 @@ describe("local knowledge pipeline", () => {
     expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vessel_lookup"]));
     const status = await client.callTool({ name: "kb_status", arguments: {} });
     expect(status.isError).not.toBe(true);
+    const vessel = await client.callTool({ name: "vessel_lookup", arguments: { mmsi: "477123456" } });
+    expect(vessel.isError).not.toBe(true);
+    expect(JSON.stringify(vessel)).toContain("ais_geofence_inference");
     await client.close();
     await server.close();
   });

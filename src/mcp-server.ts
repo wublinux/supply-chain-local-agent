@@ -17,7 +17,7 @@ function errorResult(error: unknown) {
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
 export function buildSupplyChainMcpServer(kb = new KnowledgeBase()): McpServer {
-  const server = new McpServer({ name: "supply-chain-agent", version: "0.3.0" });
+  const server = new McpServer({ name: "supply-chain-agent", version: "0.4.0" });
 
   server.registerTool("kb_status", {
     title: "供应链知识库状态",
@@ -67,7 +67,7 @@ export function buildSupplyChainMcpServer(kb = new KnowledgeBase()): McpServer {
 
   server.registerTool("vessel_lookup", {
     title: "按 MMSI 查询船舶动态",
-    description: "使用已配置的官方 AIS 数据源查询船舶当前位置、航行状态、数据新鲜度、目的地及近期到离港事件。结果可能来自缓存，并明确标注数据源和时间。",
+    description: "使用已配置的 AIS 数据源查询船舶当前位置、航行状态、数据新鲜度、目的地及近期到离港事件。结果明确标注缓存、时间和事件来源；inferred=true 表示本地轨迹推断，inferred=false 仅表示供应方直接返回，均不代表港口或船公司确认。",
     inputSchema: z.object({
       mmsi: z.string().regex(/^\d{9}$/).describe("9位 MMSI"),
       forceRefresh: z.boolean().optional().default(false).describe("跳过本地缓存；付费数据源会产生额外费用"),

@@ -1,6 +1,6 @@
 {
   "name": "supply-chain-local-kb",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Local-first supply-chain knowledge base and Pi agent package",
   "type": "module",
   "bin": {

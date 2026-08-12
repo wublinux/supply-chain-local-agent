@@ -16,10 +16,11 @@ import { approveObsidianSyncReview, listObsidianSyncReviews, prepareObsidianSync
 import { diagnoseSystemIssue } from "./troubleshooting.js";
 import { VesselTrackingService } from "./vessel.js";
 import { AisStreamCollector, AisStreamStore } from "./aisstream.js";
+import { importNgaWorldPortIndex, portCatalogStatus } from "./ports.js";
 import { evaluateTroubleshooting } from "./evaluation.js";
 
 const program = new Command();
-program.name("kb").description("本地供应链知识库 CLI").version("0.3.0");
+program.name("kb").description("本地供应链知识库 CLI").version("0.4.0");
 
 async function writeIfMissing(filePath: string, content: string): Promise<void> {
   try { await access(filePath); } catch { await writeFile(filePath, content, "utf8"); }
@@ -127,6 +128,13 @@ watch.command("run").description("前台运行 AISStream 采集器，Ctrl+C 停�
   process.once("SIGINT", () => controller.abort());
   process.once("SIGTERM", () => controller.abort());
   await new AisStreamCollector(loadConfig()).run(controller.signal);
+});
+const ports = vessel.command("ports").description("管理用于免费到离港推断的港口坐标目录");
+ports.command("import").argument("<csv-path>").description("导入 NGA World Port Index CSV（事务性替换）").action(async (csvPath) => {
+  console.log(JSON.stringify(await importNgaWorldPortIndex(loadConfig(), path.resolve(csvPath)), null, 2));
+});
+ports.command("status").description("检查本地港口目录").action(() => {
+  console.log(JSON.stringify(portCatalogStatus(loadConfig()), null, 2));
 });
 
 const evaluate = program.command("eval").description("运行垂类 Agent 验收集");

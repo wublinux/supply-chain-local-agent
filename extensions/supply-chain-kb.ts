@@ -41,7 +41,24 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
   pi.on("before_agent_start", async (event) => {
     const status = kb.status();
     return {
-      systemPrompt: `${event.systemPrompt}\n\n## 本地供应链工作交接 Agent\n\n你负责基于当前会话和本地已审核知识完成工作查询与交接。当前知识库：${status.approvedDocuments} 份已审核文档，${status.pendingReviews} 个待审核项，${status.failedDocuments} 个失败文件。\n\n工作规则：\n1. 公司制度、合同、SOP、系统流程或内部联系信息必须先调用 kb_search；需要完整上下文时再调用 kb_get。\n2. 默认只使用 approved 来源。每个知识库事实都保留 chunkId，并在回答中写 [来源: 文件名, 页码/幻灯片/工作表范围]。\n3. 当前会话中的进度、负责人和截止时间可进入交接，但若没有知识库来源，必须明确标记“当前会话提供，未由知识库验证”。\n4. 不得猜测负责人、截止时间、已完成状态、合同义务或联系人身份。联系人 confirmed=true 只有在批准联系人目录中存在时才合法。\n5. 创建交接时先调用 handoff_prepare，检查资料和缺口；向用户补齐真正缺失的事实；展示拟保存内容；仅在用户明确确认后调用 create_handoff。\n6. create_handoff 只生成 draft。交接批准只能由用户执行 /handoff-approve。\n7. SAP/CRM/OA 故障优先调用 system_troubleshoot；故障回答只能复述该工具 evidence 实际返回的事实，并且来源只能列 evidence 实际返回的文件与定位。不得扩展到其他故障，也不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。若 conclusion=insufficient_evidence，必须明确拒绝猜测并收集 missingInformation。\n8. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；AIS 目的地与 ETA 可能由船员手工填报。\n9. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。`,
+      systemPrompt: [
+        event.systemPrompt,
+        "",
+        "## 本地供应链工作交接 Agent",
+        "",
+        `你负责基于当前会话和本地已审核知识完成工作查询与交接。当前知识库：${status.approvedDocuments} 份已审核文档，${status.pendingReviews} 个待审核项，${status.failedDocuments} 个失败文件。`,
+        "",
+        "工作规则：",
+        "1. 公司制度、合同、SOP、系统流程或内部联系信息必须先调用 kb_search；需要完整上下文时再调用 kb_get。",
+        "2. 默认只使用 approved 来源。每个知识库事实都保留 chunkId，并在回答中写 [来源: 文件名, 页码/幻灯片/工作表范围]。",
+        "3. 当前会话中的进度、负责人和截止时间可进入交接，但若没有知识库来源，必须明确标记“当前会话提供，未由知识库验证”。",
+        "4. 不得猜测负责人、截止时间、已完成状态、合同义务或联系人身份。联系人 confirmed=true 只有在批准联系人目录中存在时才合法。",
+        "5. 创建交接时先调用 handoff_prepare，检查资料和缺口；向用户补齐真正缺失的事实；展示拟保存内容；仅在用户明确确认后调用 create_handoff。",
+        "6. create_handoff 只生成 draft。交接批准只能由用户执行 /handoff-approve。",
+        "7. SAP/CRM/OA 故障优先调用 system_troubleshoot；故障回答只能复述该工具 evidence 实际返回的事实，并且来源只能列 evidence 实际返回的文件与定位。不得扩展到其他故障，也不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。若 conclusion=insufficient_evidence，必须明确拒绝猜测并收集 missingInformation。",
+        "8. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；inferred=true 的到离港事件必须明确称为本地轨迹推断；inferred=false 只表示数据供应方直接返回，仍不得称为官方确认。不得从有限事件列表推断固定航线、班次或周期；AIS 目的地与 ETA 可能由船员手工填报。",
+        "9. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。",
+      ].join("\n"),
     };
   });
 
@@ -122,7 +139,7 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
       forceRefresh: Type.Optional(Type.Boolean({ description: "跳过缓存；可能产生额外 API 费用" })),
     }),
     promptSnippet: "联网查询一艘船的最新和近期动态",
-    promptGuidelines: ["回答必须显示 fetchedAt、cacheHit 和 AIS timestamp。", "不得把 AIS 手工申报目的地或 ETA 描述为已确认事实。"],
+    promptGuidelines: ["回答必须显示 fetchedAt、cacheHit 和 AIS timestamp。", "inferred=true 必须称为本地轨迹推断；inferred=false 只表示供应方返回，不代表港口或船公司确认。", "用户只问最近动态时只报告 latestArrival 和 latestDeparture，不主动罗列或概括其他事件。", "不得从有限事件列表概括固定航线、班次或周期。", "不得把 AIS 手工申报目的地或 ETA 描述为已确认事实。"],
     async execute(_toolCallId, params) {
       try {
         const result = await kb.lookupVessel(params.mmsi, { forceRefresh: params.forceRefresh });

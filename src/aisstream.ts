@@ -1,6 +1,7 @@
 import type { AppConfig, VesselMovementSnapshot } from "./types.js";
 import { openDatabase } from "./database.js";
 import { navigationStatusZh, relativeTimeZh } from "./vessel.js";
+import { inferAisPortTransitions } from "./ports.js";
 
 interface AisStreamEnvelope {
   MessageType?: string;
@@ -170,6 +171,16 @@ export class AisStreamStore {
       const positionAt = typeof row.positionAt === "string" ? new Date(row.positionAt) : null;
       const ageMinutes = positionAt && !Number.isNaN(positionAt.valueOf()) ? Math.max(0, (now.valueOf() - positionAt.valueOf()) / 60_000) : null;
       const navStatus = numberValue(row.navStatus);
+      const recentEvents = inferAisPortTransitions(this.config, db, mmsi, now).map((item) => {
+        const ageHours = Math.max(0, (now.valueOf() - new Date(item.timestamp).valueOf()) / 3_600_000);
+        return {
+          ...item,
+          ageHours: Number(ageHours.toFixed(2)),
+          relativeTimeZh: relativeTimeZh(ageHours),
+          source: "ais_geofence_inference" as const,
+          inferred: true,
+        };
+      });
       const snapshotBase = {
         provider: "aisstream" as const,
         mmsi,
@@ -184,15 +195,22 @@ export class AisStreamStore {
           navigationStatus: navigationStatusZh(navStatus), destination: textValue(row.destination),
           destinationLocode: null, eta: textValue(row.eta), source: "unknown" as const, zone: null,
         },
-        recentEvents: [], latestArrival: null, latestDeparture: null, lastVoyage: null,
+        recentEvents,
+        latestArrival: recentEvents.find((item) => item.event === "arrival") ?? null,
+        latestDeparture: recentEvents.find((item) => item.event === "departure") ?? null,
+        lastVoyage: null,
         warnings: [
-          "AISStream 是免费实时流，本地尚无官方 PortCalls；到港/离港时间需要持续采集或由 VesselFinder/区域开放接口补全。",
+          recentEvents.length > 0
+            ? "到港/离港事件由本地 AIS 轨迹和 NGA World Port Index 地理围栏推断，不是港口或船公司的官方 PortCalls。"
+            : "AISStream 是免费实时流；本地尚无可推断的到离港事件。请导入 NGA World Port Index 并持续采集，或用 VesselFinder/区域开放接口补全官方 PortCalls。",
           ageMinutes !== null && ageMinutes > this.config.aisStreamMaxAgeMinutes ? `本地 AISStream 位置已超过 ${Math.floor(ageMinutes)} 分钟` : undefined,
         ].filter((value): value is string => Boolean(value)),
       };
       const name = snapshotBase.vessel.name ?? `MMSI ${mmsi}`;
       const freshness = ageMinutes === null ? "更新时间未知" : `最近更新于${relativeTimeZh(ageMinutes / 60)}`;
-      return { ...snapshotBase, cacheHit: true, summaryZh: `${name}当前状态：${snapshotBase.current.navigationStatus}；${freshness}。` };
+      const arrival = snapshotBase.latestArrival ? `；推断最近到港：${snapshotBase.latestArrival.port}（${snapshotBase.latestArrival.relativeTimeZh}）` : "";
+      const departure = snapshotBase.latestDeparture ? `；推断最近离港：${snapshotBase.latestDeparture.port}（${snapshotBase.latestDeparture.relativeTimeZh}）` : "";
+      return { ...snapshotBase, cacheHit: true, summaryZh: `${name}当前状态：${snapshotBase.current.navigationStatus}；${freshness}${arrival}${departure}。` };
     } finally { db.close(); }
   }
 }
@@ -232,7 +250,7 @@ export class AisStreamCollector {
   }
 
   async run(signal?: AbortSignal): Promise<void> {
-    this.store.pruneObservations(30);
+    this.store.pruneObservations(this.config.aisHistoryDays);
     const mmsi = this.store.listWatch().filter((item) => item.enabled).map((item) => item.mmsi);
     if (mmsi.length === 0) throw new Error("Vessel watchlist is empty; add at least one MMSI first");
     if (mmsi.length > 50) throw new Error("AISStream supports at most 50 MMSI values per subscription");

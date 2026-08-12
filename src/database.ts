@@ -257,6 +257,23 @@ function migrate(db: SqliteDatabase): void {
 
     CREATE INDEX IF NOT EXISTS idx_ais_observations_mmsi_time
       ON ais_observations(mmsi, observed_at DESC);
+
+    CREATE TABLE IF NOT EXISTS port_reference (
+      source TEXT NOT NULL,
+      port_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      alternate_name TEXT,
+      country_code TEXT,
+      locode TEXT,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      source_sha256 TEXT NOT NULL,
+      imported_at TEXT NOT NULL,
+      PRIMARY KEY(source, port_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_port_reference_coordinates
+      ON port_reference(latitude, longitude);
   `);
   ensureColumn(db, "documents", "processor", "TEXT");
   ensureColumn(db, "documents", "structured_at", "TEXT");
