@@ -1,0 +1,27 @@
+{
+  "title": "工作交接标题",
+  "objective": null,
+  "currentStatus": "当前状态",
+  "completed": [
+    {
+      "text": "已完成事项",
+      "owner": null,
+      "dueDate": null,
+      "nextAction": null,
+      "sourceChunkIds": []
+    }
+  ],
+  "pending": [
+    {
+      "text": "待办事项",
+      "owner": null,
+      "dueDate": null,
+      "nextAction": "下一步动作",
+      "sourceChunkIds": []
+    }
+  ],
+  "risks": [],
+  "decisions": [],
+  "contacts": [],
+  "sourceChunkIds": []
+}

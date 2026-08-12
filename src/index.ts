@@ -1,0 +1,12 @@
+export { KnowledgeBase } from "./knowledge.js";
+export { loadConfig, dataPaths } from "./config.js";
+export { buildInventory } from "./inventory.js";
+export { ingestItems } from "./ingest.js";
+export { indexKnowledge, searchKnowledge } from "./search.js";
+export { answerQuestion, selectAnswerSources } from "./answer.js";
+export { pendingReviews, reviewDocument } from "./review.js";
+export { applyOfflineStructure, finalizeOfflineBootstrap, offlineStructureStatus } from "./offline-structure.js";
+export { approveHandoff, createHandoffDraft, getHandoff, handoffDraftInputSchema, listHandoffs, prepareHandoffEvidence } from "./handoff.js";
+export { exportObsidianVault, obsidianVaultStatus } from "./obsidian.js";
+export { approveObsidianSyncReview, listObsidianSyncReviews, prepareObsidianSyncReviews, rebuildObsidianIndex, rejectObsidianSyncReview } from "./obsidian-sync.js";
+export type * from "./types.js";
