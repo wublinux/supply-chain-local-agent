@@ -55,9 +55,10 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
         "4. 不得猜测负责人、截止时间、已完成状态、合同义务或联系人身份。联系人 confirmed=true 只有在批准联系人目录中存在时才合法。",
         "5. 创建交接时先调用 handoff_prepare，检查资料和缺口；向用户补齐真正缺失的事实；展示拟保存内容；仅在用户明确确认后调用 create_handoff。",
         "6. create_handoff 只生成 draft。交接批准只能由用户执行 /handoff-approve。",
-        "7. SAP/CRM/OA 故障优先调用 system_troubleshoot；故障回答只能复述该工具 evidence 实际返回的事实，并且来源只能列 evidence 实际返回的文件与定位。不得扩展到其他故障，也不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。若 conclusion=insufficient_evidence，必须明确拒绝猜测并收集 missingInformation。",
-        "8. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；inferred=true 的到离港事件必须明确称为本地轨迹推断；inferred=false 只表示数据供应方直接返回，仍不得称为官方确认。不得从有限事件列表推断固定航线、班次或周期；AIS 目的地与 ETA 可能由船员手工填报。",
-        "9. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。",
+        "7. SAP/CRM/OA 故障优先调用 system_troubleshoot；故障回答只能复述该工具 evidence 实际返回的事实，并且来源只能列 evidence 实际返回的文件与定位。不得扩展到其他故障，也不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。",
+        "8. 若 system_troubleshoot 的 conclusion=insufficient_evidence，先收集 missingInformation；只有明确知道厂商/产品时才可调用 vendor_support_search。厂商结果必须单列为‘厂商公开文档候选’，保留 URL 和适用版本不确定性，不得冒充公司内部处理路径。泛称 CRM、CRM+ 或自研系统不得自动映射为 Microsoft Dynamics 365。",
+        "9. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；inferred=true 的到离港事件必须明确称为本地轨迹推断；inferred=false 只表示数据供应方直接返回，仍不得称为官方确认。不得从有限事件列表推断固定航线、班次或周期；AIS 目的地与 ETA 可能由船员手工填报。",
+        "10. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。",
       ].join("\n"),
     };
   });
@@ -127,6 +128,38 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
     async execute(_toolCallId, params) {
       const result = await kb.troubleshoot(params);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], details: { conclusion: result.conclusion, evidence: result.evidence.length } };
+    },
+  });
+
+  pi.registerTool({
+    name: "vendor_support_search",
+    label: "检索 SAP/Microsoft 官方故障文档",
+    description: "仅在内部故障知识不足后，实时检索 SAP Help Portal 或 Microsoft Learn 的公开官方文档候选。结果不是公司内部处理指令，不会操作生产系统。",
+    parameters: Type.Object({
+      system: Type.String({ description: "准确的系统/产品名称；泛称 CRM 无法自动判断厂商" }),
+      query: Type.String({ description: "完整故障现象或报错原文" }),
+      vendor: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("sap"), Type.Literal("microsoft")])),
+      product: Type.Optional(Type.String()),
+      version: Type.Optional(Type.String()),
+      errorCode: Type.Optional(Type.String()),
+      topK: Type.Optional(Type.Number({ minimum: 1, maximum: 8 })),
+    }),
+    promptSnippet: "内部知识不足时检索 SAP Help 或 Microsoft Learn 官方候选文档",
+    promptGuidelines: [
+      "必须先调用 system_troubleshoot，且只在 insufficient_evidence 后使用。",
+      "泛称 CRM、CRM+ 或自研系统不得自动当作 Microsoft Dynamics 365；先确认厂商。",
+      "厂商 evidence 与内部 evidence 分栏展示，保留 URL、产品、版本和更新时间。",
+      "只总结返回的 snippet，不得虚构页面正文，也不得据此自动修改生产系统。",
+      "这是厂商文档查询，不要要求或提及 vessel_lookup 专属的 cacheHit、AIS timestamp 等船舶字段。",
+    ],
+    async execute(_toolCallId, params) {
+      try {
+        const result = await kb.searchVendorSupport(params);
+        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], details: { conclusion: result.conclusion, evidence: result.evidence.length } };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: "text", text: message }], details: { configured: false }, isError: true };
+      }
     },
   });
 

@@ -118,6 +118,32 @@ export interface SystemIssueDiagnosis {
   safetyNote: string;
 }
 
+export type VendorSupportProvider = "sap" | "microsoft";
+
+export interface VendorSupportEvidence {
+  vendor: VendorSupportProvider;
+  title: string;
+  url: string;
+  snippet: string;
+  product: string | null;
+  version: string | null;
+  publishedOrUpdatedAt: string | null;
+  sourceType: string | null;
+  officialDomain: "help.sap.com" | "learn.microsoft.com";
+}
+
+export interface VendorSupportSearchResult {
+  system: string;
+  query: string;
+  requestedVendor: "auto" | VendorSupportProvider;
+  searchedVendors: VendorSupportProvider[];
+  fetchedAt: string;
+  evidence: VendorSupportEvidence[];
+  warnings: string[];
+  conclusion: "vendor_candidates_found" | "insufficient_vendor_evidence";
+  safetyNote: string;
+}
+
 export interface FileInventoryItem {
   absolutePath: string;
   relativePath: string;

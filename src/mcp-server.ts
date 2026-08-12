@@ -65,6 +65,24 @@ export function buildSupplyChainMcpServer(kb = new KnowledgeBase()): McpServer {
     annotations: readOnly,
   }, async (input) => jsonResult(await kb.troubleshoot(input)));
 
+  server.registerTool("vendor_support_search", {
+    title: "检索官方厂商故障文档",
+    description: "仅在本地 system_troubleshoot 返回 insufficient_evidence 后，实时检索 SAP Help Portal 或 Microsoft Learn 的公开官方文档候选。厂商资料与企业内部处理路径严格分开，只读且不会操作生产系统。",
+    inputSchema: z.object({
+      system: z.string().min(1).describe("准确的系统/产品名称；泛称 CRM 无法自动判断厂商"),
+      query: z.string().min(1).describe("完整故障现象或报错原文"),
+      vendor: z.enum(["auto", "sap", "microsoft"]).optional().default("auto"),
+      product: z.string().optional(),
+      version: z.string().optional(),
+      errorCode: z.string().optional(),
+      topK: z.number().int().min(1).max(8).optional(),
+    }),
+    annotations: { ...readOnly, openWorldHint: true },
+  }, async (input) => {
+    try { return jsonResult(await kb.searchVendorSupport(input)); }
+    catch (error) { return errorResult(error); }
+  });
+
   server.registerTool("vessel_lookup", {
     title: "按 MMSI 查询船舶动态",
     description: "使用已配置的 AIS 数据源查询船舶当前位置、航行状态、数据新鲜度、目的地及近期到离港事件。结果明确标注缓存、时间和事件来源；inferred=true 表示本地轨迹推断，inferred=false 仅表示供应方直接返回，均不代表港口或船公司确认。",

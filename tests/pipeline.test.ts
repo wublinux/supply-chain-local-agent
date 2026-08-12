@@ -18,6 +18,7 @@ import { searchKnowledge } from "../src/search.js";
 import type { SearchResult } from "../src/types.js";
 import supplyChainHandoffExtension from "../extensions/supply-chain-kb.ts";
 import { diagnoseSystemIssue } from "../src/troubleshooting.js";
+import { searchVendorSupport } from "../src/vendor-support.js";
 import { VesselTrackingService } from "../src/vessel.js";
 import { AisStreamStore } from "../src/aisstream.js";
 import { importNgaWorldPortIndex, portCatalogStatus } from "../src/ports.js";
@@ -55,7 +56,7 @@ describe("local knowledge pipeline", () => {
       registerTool: (tool: { name: string }) => { tools.push(tool.name); },
       registerCommand: (name: string) => { commands.push(name); },
     } as any);
-    expect(tools).toEqual(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vessel_lookup", "handoff_prepare", "create_handoff", "handoff_list", "handoff_get"]);
+    expect(tools).toEqual(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vendor_support_search", "vessel_lookup", "handoff_prepare", "create_handoff", "handoff_list", "handoff_get"]);
     expect(commands).toEqual(["handoff", "handoffs", "kb-status", "handoff-approve"]);
     expect(events).toContain("before_agent_start");
   });
@@ -464,7 +465,7 @@ describe("local knowledge pipeline", () => {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     const tools = await client.listTools();
-    expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vessel_lookup"]));
+    expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vendor_support_search", "vessel_lookup"]));
     const status = await client.callTool({ name: "kb_status", arguments: {} });
     expect(status.isError).not.toBe(true);
     const vessel = await client.callTool({ name: "vessel_lookup", arguments: { mmsi: "477123456" } });
@@ -472,5 +473,45 @@ describe("local knowledge pipeline", () => {
     expect(JSON.stringify(vessel)).toContain("ais_geofence_inference");
     await client.close();
     await server.close();
+  });
+
+  it("keeps SAP public vendor search separate and restricted to official production results", async () => {
+    let requestedUrl = "";
+    const fakeFetch = (async (input: string | URL | Request) => {
+      requestedUrl = String(input);
+      return new Response(JSON.stringify({
+        status: "OK",
+        data: { results: [
+          { title: "<b>Posting Error</b>", url: "/docs/S4/topic.html", snippet: "Check <b>message</b> details.", product: "SAP S/4HANA", version: "2025", date: "2026-01-01", state: "PRODUCTION", documentType: "Topic" },
+          { title: "Draft", url: "/docs/draft", snippet: "draft", state: "DRAFT" },
+          { title: "Wrong domain", url: "https://example.com/fake", snippet: "fake", state: "PRODUCTION" },
+        ] },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const result = await searchVendorSupport({ system: "SAP", query: "MIGO posting error", topK: 3 }, fakeFetch);
+    expect(requestedUrl).toContain("help.sap.com/http.svc/elasticsearch");
+    expect(requestedUrl).toContain("state=PRODUCTION");
+    expect(result.conclusion).toBe("vendor_candidates_found");
+    expect(result.evidence).toEqual([expect.objectContaining({ vendor: "sap", title: "Posting Error", officialDomain: "help.sap.com", product: "SAP S/4HANA" })]);
+    expect(result.safetyNote).toContain("不是企业内部处理指令");
+  });
+
+  it("uses Microsoft Learn only for an explicitly identified Microsoft CRM", async () => {
+    const fakeFetch = (async () => new Response(JSON.stringify({ results: [
+      { title: "Dynamics troubleshooting", url: "https://learn.microsoft.com/en-us/troubleshoot/dynamics-365/test", description: "Official candidate", lastUpdatedDate: "2026-07-01", category: "Documentation" },
+    ] }), { status: 200 })) as typeof fetch;
+    const result = await searchVendorSupport({ system: "Microsoft Dynamics 365", query: "save error" }, fakeFetch);
+    expect(result.searchedVendors).toEqual(["microsoft"]);
+    expect(result.evidence[0]).toMatchObject({ vendor: "microsoft", officialDomain: "learn.microsoft.com" });
+  });
+
+  it("does not map a generic or private CRM to Microsoft", async () => {
+    let called = false;
+    const fakeFetch = (async () => { called = true; throw new Error("must not fetch"); }) as typeof fetch;
+    const result = await searchVendorSupport({ system: "CRM+", query: "提交失败" }, fakeFetch);
+    expect(called).toBe(false);
+    expect(result.searchedVendors).toEqual([]);
+    expect(result.conclusion).toBe("insufficient_vendor_evidence");
+    expect(result.warnings[0]).toContain("无法从系统名称确认 CRM 厂商");
   });
 });

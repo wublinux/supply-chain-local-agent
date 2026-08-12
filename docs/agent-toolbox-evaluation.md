@@ -34,7 +34,7 @@ Obsidian Vault（人工知识真源）
 - 它把大量 MCP 工具压缩为一个按需发现的代理工具，减少工具 Schema 长期占用上下文。
 - 支持标准 `.mcp.json`、延迟连接、工具缓存、OAuth、stdio/HTTP MCP，以及从其他客户端配置导入。
 - Pi 日常工作仍优先使用原生扩展；Adapter 提供同一知识接口的兼容验收，并可在以后统一接入天气、新闻、浏览器、Google Drive 或企业系统。
-- 当前供应链 MCP 暴露 `kb_status`、`kb_search`、`kb_get`、`system_troubleshoot` 和 `vessel_lookup` 五个只读工具。
+- 当前供应链 MCP 暴露 `kb_status`、`kb_search`、`kb_get`、`system_troubleshoot`、`vendor_support_search` 和 `vessel_lookup` 六个只读工具。
 
 官方来源：[nicobailon/pi-mcp-adapter](https://github.com/nicobailon/pi-mcp-adapter)。
 
@@ -54,5 +54,5 @@ Obsidian Vault（人工知识真源）
 1. 先打开本地 Obsidian Vault，检查迁移笔记和附件。
 2. 安装 Claudian，选择 Pi 作为后端，继续使用现有 Pi 模型配置。
 3. 保留当前 Pi 原生知识库扩展作为受审核查询与交接工具。
-4. 只读供应链 MCP Server 已实现并接入 Gemini CLI 和 Pi MCP Adapter，提供知识检索、SAP/CRM 故障排查和 MMSI 船舶动态工具。
+4. 只读供应链 MCP Server 已实现并接入 Gemini CLI 和 Pi MCP Adapter，提供知识检索、SAP/CRM 内部故障排查、SAP/Microsoft 官方文档候选检索和 MMSI 船舶动态工具。
 5. 对任何写入 Vault、批准知识或创建交接的 MCP 操作设置显式人工确认。

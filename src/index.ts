@@ -15,5 +15,6 @@ export { AisStreamCollector, AisStreamStore, parseAisStreamMessage } from "./ais
 export { importNgaWorldPortIndex, inferAisPortTransitions, portCatalogStatus } from "./ports.js";
 export { DigitrafficVesselService } from "./digitraffic.js";
 export { buildSupplyChainMcpServer, serveSupplyChainMcp } from "./mcp-server.js";
+export { searchVendorSupport, type VendorSupportSearchInput } from "./vendor-support.js";
 export { evaluateTroubleshooting } from "./evaluation.js";
 export type * from "./types.js";

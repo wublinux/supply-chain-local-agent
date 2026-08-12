@@ -7,6 +7,7 @@ import { answerQuestion } from "./answer.js";
 import { approveHandoff, createHandoffDraft, getHandoff, listHandoffs, prepareHandoffEvidence } from "./handoff.js";
 import { diagnoseSystemIssue, type SystemIssueInput } from "./troubleshooting.js";
 import { VesselTrackingService } from "./vessel.js";
+import { searchVendorSupport, type VendorSupportSearchInput } from "./vendor-support.js";
 
 export class KnowledgeBase {
   readonly config: AppConfig;
@@ -58,6 +59,10 @@ export class KnowledgeBase {
 
   async troubleshoot(input: SystemIssueInput) {
     return await diagnoseSystemIssue(this.config, input);
+  }
+
+  async searchVendorSupport(input: VendorSupportSearchInput) {
+    return await searchVendorSupport(input);
   }
 
   async lookupVessel(mmsi: string, options: { forceRefresh?: boolean } = {}) {

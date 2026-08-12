@@ -13,7 +13,7 @@
 - OpenAI兼容模型：文档分类、SOP步骤、协议条款、流程节点、候选联系人和缺失字段抽取；
 - 风险分级审核：制度与协议默认高风险，审核状态同步到所有知识片段；
 - `kb index/search/ask/get/status`：中文语义检索、精确匹配、LLM重排和带页码问答；
-- Pi 工具：`kb_search`、`kb_get`、`kb_status`、`handoff_prepare`、`create_handoff`、`handoff_list`、`handoff_get`；
+- Pi 工具：知识检索、SAP/CRM 内部故障诊断、SAP/Microsoft 官方文档兜底、MMSI 船舶动态和工作交接闭环；
 - Pi 工作交接闭环：已审核证据收集、知识缺口识别、事项级来源、候选联系人隔离、JSON/Markdown 双格式草稿及人工批准快照；
 - Obsidian-first Vault：把结构化知识、逐页来源、原始附件、流程 Mermaid 和交接记录迁移到人工可读 Vault，SQLite 保留为派生检索索引；
 - 相同内容幂等跳过，同一路径发生变化时保留历史版本。
@@ -96,9 +96,10 @@ npm run dev -- obsidian rebuild
 
 - `kb_search`、`kb_get`、`kb_status`：带审核状态和真实来源定位的知识查询；
 - `system_troubleshoot`：按系统、模块、事务码/页面、错误代码和现象检索 SAP/CRM/OA 故障证据；
+- `vendor_support_search`：仅在内部证据不足后，实时检索 SAP Help Portal 或 Microsoft Learn 的公开官方文档候选；
 - `vessel_lookup`：按9位 MMSI 查询 AIS 位置、航行状态和近期到离港事件。
 
-SAP/CRM 故障接口只复述与当前症状匹配的原始页证据；存在 Obsidian 汇总笔记时优先引用 `90-来源文档` 的精确页。没有足够依据时返回 `insufficient_evidence` 和需要补充的信息，不会用普通系统流程冒充故障解法，也不会执行过账、冲销、重推、开票或主数据修改。船舶动态采用 AISStream 全球免费采集、Digitraffic 芬兰水域免费即时查询与 VesselFinder 全球付费补查的混合方案，详见 [船舶动态数据方案](docs/vessel-tracking.md)。
+SAP/CRM 故障接口只复述与当前症状匹配的原始页证据；存在 Obsidian 汇总笔记时优先引用 `90-来源文档` 的精确页。没有足够依据时返回 `insufficient_evidence` 和需要补充的信息，不会用普通系统流程冒充故障解法。明确为 SAP 或 Microsoft Dynamics 365/Dataverse 时，Agent 才可继续调用 `vendor_support_search`；厂商结果始终单列，保留官方 URL、产品/版本不确定性，绝不冒充企业内部处理路径。泛称 `CRM`、`CRM+` 或自研系统不会自动映射到 Microsoft。所有故障工具都不会执行过账、冲销、重推、开票、权限或主数据修改。船舶动态采用 AISStream 全球免费采集、Digitraffic 芬兰水域免费即时查询与 VesselFinder 全球付费补查的混合方案，详见 [船舶动态数据方案](docs/vessel-tracking.md)。
 
 故障能力必须用真实问题持续验收。新增已解决故障时使用 `templates/system-fault-case.md` 记录现象、根因、处理步骤、验证和风险，经人工审核后再进入检索。将验收格式参考 `templates/troubleshooting-gold.json`，真实问题放入私有 `reports/system-troubleshooting-gold.json`；`kb eval troubleshoot` 会同时验证有答案案例的来源与关键要素，以及无依据案例是否正确拒答。
 
@@ -130,7 +131,7 @@ npm run agent
 
 等价的直接命令是 `pi -e ./extensions/supply-chain-kb.ts --skill ./skills`。
 
-也可以将发布后的仓库安装为包。Pi 启动后会发现知识问答与交接 Skills，并注册七个工具。
+也可以将发布后的仓库安装为包。Pi 启动后会发现知识问答与交接 Skills，并注册知识检索、故障诊断、厂商文档查询、船舶动态和交接工具。
 
 交互模式下可直接使用：
 
