@@ -1,6 +1,6 @@
 # Obsidian 与 Agent 工具集成评估
 
-评估日期：2026-08-12。
+评估日期：2026-08-13。
 
 ## 当前推荐架构
 
@@ -10,7 +10,7 @@ Obsidian Vault（人工知识真源）
   ├─ Pi 原生知识库扩展：审核边界、引用和交接工具
   └─ SQLite/FTS/Embedding：由 Vault 派生的检索索引
 
-未来可选：供应链知识库 MCP Server
+已部署：只读供应链知识库 MCP Server
   ├─ Gemini CLI
   ├─ Pi MCP Adapter
   └─ 其他 MCP 客户端
@@ -29,21 +29,21 @@ Obsidian Vault（人工知识真源）
 
 ## Pi MCP Adapter
 
-结论：有价值，但不是当前迁移的前置条件；等需要连接多个外部 MCP 服务时再安装。
+结论：已在项目私有 Vault 中安装并连接供应链只读 MCP；后续可继续统一管理外部 MCP 服务。
 
 - 它把大量 MCP 工具压缩为一个按需发现的代理工具，减少工具 Schema 长期占用上下文。
 - 支持标准 `.mcp.json`、延迟连接、工具缓存、OAuth、stdio/HTTP MCP，以及从其他客户端配置导入。
-- 当前知识库已经是 Pi 原生扩展，原生 `kb_search`、`kb_get`、`handoff_prepare` 更直接，不应为了 MCP 再包一层。
-- 当以后接入天气、新闻、浏览器、Google Drive 或企业系统时，再用 Adapter 管理这些外部能力。
+- Pi 日常工作仍优先使用原生扩展；Adapter 提供同一知识接口的兼容验收，并可在以后统一接入天气、新闻、浏览器、Google Drive 或企业系统。
+- 当前供应链 MCP 暴露 `kb_status`、`kb_search`、`kb_get`、`system_troubleshoot` 和 `vessel_lookup` 五个只读工具。
 
 官方来源：[nicobailon/pi-mcp-adapter](https://github.com/nicobailon/pi-mcp-adapter)。
 
 ## Gemini CLI
 
-结论：适合作为第二客户端和批处理/评测工具，不替换当前 Pi 主 Agent。
+结论：已安装并成功连接供应链 MCP，适合作为第二客户端和批处理/评测工具，不替换当前 Pi 主 Agent。
 
 - Google 官方开源，支持大上下文、文件/终端工具、Web/Search、非交互 JSON 输出、Skills、扩展和 MCP。
-- 可以通过 `gemini mcp add` 接入未来的供应链知识库 MCP Server，用来做第二模型复核、批量标注和黄金问题回归测试。
+- 已通过 `gemini mcp add` 接入供应链知识库 MCP Server；Gemini 模型调用仍需用户在本机完成 Google 登录或配置 `GEMINI_API_KEY`。
 - 当前不建议直接让 Gemini CLI 无约束遍历包含合同和联系人附件的整个 Vault；应通过只读 MCP 工具和审核过滤暴露知识。
 - 这能让 Pi 与 Gemini 共享同一知识接口，又保持权限、引用和审核逻辑一致。
 

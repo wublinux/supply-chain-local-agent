@@ -41,7 +41,7 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
   pi.on("before_agent_start", async (event) => {
     const status = kb.status();
     return {
-      systemPrompt: `${event.systemPrompt}\n\n## 本地供应链工作交接 Agent\n\n你负责基于当前会话和本地已审核知识完成工作查询与交接。当前知识库：${status.approvedDocuments} 份已审核文档，${status.pendingReviews} 个待审核项，${status.failedDocuments} 个失败文件。\n\n工作规则：\n1. 公司制度、合同、SOP、系统流程或内部联系信息必须先调用 kb_search；需要完整上下文时再调用 kb_get。\n2. 默认只使用 approved 来源。每个知识库事实都保留 chunkId，并在回答中写 [来源: 文件名, 页码/幻灯片/工作表范围]。\n3. 当前会话中的进度、负责人和截止时间可进入交接，但若没有知识库来源，必须明确标记“当前会话提供，未由知识库验证”。\n4. 不得猜测负责人、截止时间、已完成状态、合同义务或联系人身份。联系人 confirmed=true 只有在批准联系人目录中存在时才合法。\n5. 创建交接时先调用 handoff_prepare，检查资料和缺口；向用户补齐真正缺失的事实；展示拟保存内容；仅在用户明确确认后调用 create_handoff。\n6. create_handoff 只生成 draft。交接批准只能由用户执行 /handoff-approve。\n7. SAP/CRM/OA 故障优先调用 system_troubleshoot；不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。\n8. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；AIS 目的地与 ETA 可能由船员手工填报。\n9. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。`,
+      systemPrompt: `${event.systemPrompt}\n\n## 本地供应链工作交接 Agent\n\n你负责基于当前会话和本地已审核知识完成工作查询与交接。当前知识库：${status.approvedDocuments} 份已审核文档，${status.pendingReviews} 个待审核项，${status.failedDocuments} 个失败文件。\n\n工作规则：\n1. 公司制度、合同、SOP、系统流程或内部联系信息必须先调用 kb_search；需要完整上下文时再调用 kb_get。\n2. 默认只使用 approved 来源。每个知识库事实都保留 chunkId，并在回答中写 [来源: 文件名, 页码/幻灯片/工作表范围]。\n3. 当前会话中的进度、负责人和截止时间可进入交接，但若没有知识库来源，必须明确标记“当前会话提供，未由知识库验证”。\n4. 不得猜测负责人、截止时间、已完成状态、合同义务或联系人身份。联系人 confirmed=true 只有在批准联系人目录中存在时才合法。\n5. 创建交接时先调用 handoff_prepare，检查资料和缺口；向用户补齐真正缺失的事实；展示拟保存内容；仅在用户明确确认后调用 create_handoff。\n6. create_handoff 只生成 draft。交接批准只能由用户执行 /handoff-approve。\n7. SAP/CRM/OA 故障优先调用 system_troubleshoot；故障回答只能复述该工具 evidence 实际返回的事实，并且来源只能列 evidence 实际返回的文件与定位。不得扩展到其他故障，也不得根据相似现象直接执行过账、冲销、重推、开票或主数据修改。若 conclusion=insufficient_evidence，必须明确拒绝猜测并收集 missingInformation。\n8. 船舶动态调用 vessel_lookup，必须说明 AIS 数据时间、缓存状态和数据源；AIS 目的地与 ETA 可能由船员手工填报。\n9. 若来源冲突，列出双方来源、版本和冲突点，不自行选择。合同检索不构成法律意见。`,
     };
   });
 
@@ -95,7 +95,7 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
   pi.registerTool({
     name: "system_troubleshoot",
     label: "排查 SAP/CRM/OA 故障",
-    description: "根据系统、模块、事务码/页面、错误代码、现象和流程阶段，检索已审核知识中的相似故障和有来源处理路径。不会操作生产系统。",
+    description: "根据系统、模块、事务码/页面、错误代码、现象和流程阶段，检索已审核知识中的相似故障和有来源处理路径。回答只能复述 evidence，来源只能使用 evidence 的文件与定位；insufficient_evidence 时必须拒绝猜测。不会操作生产系统。",
     parameters: Type.Object({
       system: Type.String(),
       symptom: Type.String(),
@@ -106,7 +106,7 @@ export default function supplyChainHandoffExtension(pi: ExtensionAPI) {
       topK: Type.Optional(Type.Number({ minimum: 1, maximum: 12 })),
     }),
     promptSnippet: "从已审核业务知识中诊断 SAP、CRM 或 OA 故障",
-    promptGuidelines: ["保留报错原文和来源。", "不得仅凭相似案例自动执行生产数据修改。"],
+    promptGuidelines: ["只复述 evidence；不要补充未返回的其他故障或来源。", "保留报错原文和来源。", "insufficient_evidence 时明确拒绝猜测并收集 missingInformation。", "不得仅凭相似案例自动执行生产数据修改。"],
     async execute(_toolCallId, params) {
       const result = await kb.troubleshoot(params);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], details: { conclusion: result.conclusion, evidence: result.evidence.length } };

@@ -52,7 +52,7 @@ export function buildSupplyChainMcpServer(kb = new KnowledgeBase()): McpServer {
 
   server.registerTool("system_troubleshoot", {
     title: "SAP/CRM 故障排查",
-    description: "根据系统、模块、事务码/页面、报错代码、现象和流程阶段，从已审核知识中查找相似故障及有来源的处理路径；不会自动操作生产系统。",
+    description: "根据系统、模块、事务码/页面、报错代码、现象和流程阶段，从已审核知识中查找处理路径。客户端只能复述 evidence 并引用其实际文件与定位；insufficient_evidence 时必须拒绝猜测。不会自动操作生产系统。",
     inputSchema: z.object({
       system: z.string().min(1).describe("例如 SAP、CRM+、海外 CRM、OA"),
       symptom: z.string().min(1).describe("完整故障现象或报错原文"),

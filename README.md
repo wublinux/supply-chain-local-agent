@@ -96,9 +96,9 @@ npm run dev -- obsidian rebuild
 - `system_troubleshoot`：按系统、模块、事务码/页面、错误代码和现象检索 SAP/CRM/OA 故障证据；
 - `vessel_lookup`：按9位 MMSI 查询 AIS 位置、航行状态和近期到离港事件。
 
-SAP/CRM 故障接口只提供有来源的排查候选，不会执行过账、冲销、重推、开票或主数据修改。船舶动态采用 AISStream 免费采集与 VesselFinder 付费即时补查的混合方案，详见 [船舶动态数据方案](docs/vessel-tracking.md)。
+SAP/CRM 故障接口只复述与当前症状匹配的原始页证据；存在 Obsidian 汇总笔记时优先引用 `90-来源文档` 的精确页。没有足够依据时返回 `insufficient_evidence` 和需要补充的信息，不会用普通系统流程冒充故障解法，也不会执行过账、冲销、重推、开票或主数据修改。船舶动态采用 AISStream 免费采集与 VesselFinder 付费即时补查的混合方案，详见 [船舶动态数据方案](docs/vessel-tracking.md)。
 
-故障能力必须用真实问题持续验收。将脱敏格式参考 `templates/troubleshooting-gold.json`，真实问题放入私有 `reports/system-troubleshooting-gold.json`；`kb eval troubleshoot` 会检查预期来源是否进入前5条以及关键答案要素是否命中。
+故障能力必须用真实问题持续验收。新增已解决故障时使用 `templates/system-fault-case.md` 记录现象、根因、处理步骤、验证和风险，经人工审核后再进入检索。将验收格式参考 `templates/troubleshooting-gold.json`，真实问题放入私有 `reports/system-troubleshooting-gold.json`；`kb eval troubleshoot` 会同时验证有答案案例的来源与关键要素，以及无依据案例是否正确拒答。
 
 ```bash
 npm run build

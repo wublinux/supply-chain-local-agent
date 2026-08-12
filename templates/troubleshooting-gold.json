@@ -5,8 +5,16 @@
       "system": "CRM+",
       "symptom": "示例故障现象",
       "processStage": "示例业务阶段",
+      "expectedConclusion": "evidence_found",
       "expectedSource": "脱敏示例SOP.md",
       "expectedElements": ["示例关键动作"]
+    },
+    {
+      "id": "example-unknown-001",
+      "system": "SAP",
+      "symptom": "知识库中不存在的示例错误 ERROR_CODE_EXAMPLE",
+      "errorCode": "ERROR_CODE_EXAMPLE",
+      "expectedConclusion": "insufficient_evidence"
     }
   ]
 }

@@ -294,6 +294,30 @@ describe("local knowledge pipeline", () => {
     expect(diagnosis.safetyNote).toContain("不得");
   });
 
+  it("rejects unrelated SAP/CRM process material as fault evidence", async () => {
+    const config = await tempConfig();
+    await writeFile(path.join(dataPaths(config).inbox, "CRM架构.md"), "# CRM 系统架构\nCRM 用于客户、订单和交付流程管理，并与 SAP 集成。");
+    const [ingested] = await ingestItems(config, await buildInventory(config, false));
+    await reviewDocument(config, ingested!.documentId!, "approved", "测试审核");
+
+    const mfa = await diagnoseSystemIssue(config, {
+      system: "CRM+",
+      symptom: "登录时多因素认证失败，无法收到验证码",
+      processStage: "用户登录",
+    });
+    expect(mfa.conclusion).toBe("insufficient_evidence");
+    expect(mfa.evidence).toEqual([]);
+
+    const shortDump = await diagnoseSystemIssue(config, {
+      system: "SAP",
+      symptom: "ST22 TSV_TNEW_PAGE_ALLOC_FAILED HANA 内存不足导致短转储",
+      errorCode: "TSV_TNEW_PAGE_ALLOC_FAILED",
+      processStage: "ABAP 运行时",
+    });
+    expect(shortDump.conclusion).toBe("insufficient_evidence");
+    expect(shortDump.evidence).toEqual([]);
+  });
+
   it("normalizes and persistently caches VesselFinder MMSI and port-call responses", async () => {
     const config = await tempConfig();
     const now = new Date("2026-08-13T12:00:00.000Z");
