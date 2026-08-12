@@ -9,4 +9,9 @@ export { applyOfflineStructure, finalizeOfflineBootstrap, offlineStructureStatus
 export { approveHandoff, createHandoffDraft, getHandoff, handoffDraftInputSchema, listHandoffs, prepareHandoffEvidence } from "./handoff.js";
 export { exportObsidianVault, obsidianVaultStatus } from "./obsidian.js";
 export { approveObsidianSyncReview, listObsidianSyncReviews, prepareObsidianSyncReviews, rebuildObsidianIndex, rejectObsidianSyncReview } from "./obsidian-sync.js";
+export { diagnoseSystemIssue } from "./troubleshooting.js";
+export { relativeTimeZh, VesselTrackingService } from "./vessel.js";
+export { AisStreamCollector, AisStreamStore, parseAisStreamMessage } from "./aisstream.js";
+export { buildSupplyChainMcpServer, serveSupplyChainMcp } from "./mcp-server.js";
+export { evaluateTroubleshooting } from "./evaluation.js";
 export type * from "./types.js";

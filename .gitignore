@@ -1,6 +1,9 @@
 node_modules/
 dist/
 .env
+.mcp.json
+.pi/
+.gemini/settings.json
 coverage/
 *.log
 

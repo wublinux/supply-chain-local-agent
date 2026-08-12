@@ -10,6 +10,11 @@ function positiveInteger(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function booleanValue(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === "") return fallback;
+  return ["1", "true", "yes", "on"].includes(value.toLowerCase());
+}
+
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const dataDir = path.resolve(overrides.dataDir ?? process.env.KB_DATA_DIR ?? "./data");
   return {
@@ -25,6 +30,15 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     chunkSize: overrides.chunkSize ?? positiveInteger(process.env.KB_CHUNK_SIZE, 1200),
     chunkOverlap: overrides.chunkOverlap ?? positiveInteger(process.env.KB_CHUNK_OVERLAP, 160),
     topK: overrides.topK ?? positiveInteger(process.env.KB_TOP_K, 5),
+    vesselDataProvider: overrides.vesselDataProvider ?? (process.env.VESSEL_DATA_PROVIDER === "vesselfinder" || process.env.VESSEL_DATA_PROVIDER === "aisstream" ? process.env.VESSEL_DATA_PROVIDER : "hybrid"),
+    vesselFinderApiKey: overrides.vesselFinderApiKey ?? process.env.VESSELFINDER_API_KEY,
+    vesselFinderBaseUrl: overrides.vesselFinderBaseUrl ?? process.env.VESSELFINDER_BASE_URL ?? "https://api.vesselfinder.com",
+    vesselCacheTtlMinutes: overrides.vesselCacheTtlMinutes ?? positiveInteger(process.env.VESSEL_CACHE_TTL_MINUTES, 30),
+    vesselPortCallIntervalMinutes: overrides.vesselPortCallIntervalMinutes ?? positiveInteger(process.env.VESSEL_PORTCALL_INTERVAL_MINUTES, 43200),
+    vesselIncludeSatellite: overrides.vesselIncludeSatellite ?? booleanValue(process.env.VESSELFINDER_INCLUDE_SATELLITE, false),
+    aisStreamApiKey: overrides.aisStreamApiKey ?? process.env.AISSTREAM_API_KEY,
+    aisStreamUrl: overrides.aisStreamUrl ?? process.env.AISSTREAM_URL ?? "wss://stream.aisstream.io/v0/stream",
+    aisStreamMaxAgeMinutes: overrides.aisStreamMaxAgeMinutes ?? positiveInteger(process.env.AISSTREAM_MAX_AGE_MINUTES, 30),
   };
 }
 

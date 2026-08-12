@@ -13,9 +13,13 @@ import { KnowledgeBase } from "./knowledge.js";
 import { applyOfflineStructure, finalizeOfflineBootstrap, offlineStructureStatus } from "./offline-structure.js";
 import { exportObsidianVault, obsidianVaultStatus } from "./obsidian.js";
 import { approveObsidianSyncReview, listObsidianSyncReviews, prepareObsidianSyncReviews, rebuildObsidianIndex, rejectObsidianSyncReview } from "./obsidian-sync.js";
+import { diagnoseSystemIssue } from "./troubleshooting.js";
+import { VesselTrackingService } from "./vessel.js";
+import { AisStreamCollector, AisStreamStore } from "./aisstream.js";
+import { evaluateTroubleshooting } from "./evaluation.js";
 
 const program = new Command();
-program.name("kb").description("本地供应链知识库 CLI").version("0.1.0");
+program.name("kb").description("本地供应链知识库 CLI").version("0.3.0");
 
 async function writeIfMissing(filePath: string, content: string): Promise<void> {
   try { await access(filePath); } catch { await writeFile(filePath, content, "utf8"); }
@@ -88,6 +92,48 @@ program.command("ask").argument("<question>").description("基于可靠来源回
   const result = await answerQuestion(loadConfig(), question);
   console.log(result.answer);
   if (result.sources.length) console.log("\n检索来源：\n" + result.sources.map((source) => `- ${source.filename} ${source.sourceLocator?.label ?? `第${source.pageFrom}页`} (${source.reviewStatus})`).join("\n"));
+});
+
+program.command("troubleshoot")
+  .argument("<system>")
+  .argument("<symptom>")
+  .option("--module <module>")
+  .option("--transaction <transactionOrPage>")
+  .option("--error-code <errorCode>")
+  .option("--stage <processStage>")
+  .description("从已审核知识中排查 SAP/CRM/OA 等系统故障")
+  .action(async (system, symptom, options) => {
+    console.log(JSON.stringify(await diagnoseSystemIssue(loadConfig(), {
+      system, symptom, module: options.module, transactionOrPage: options.transaction,
+      errorCode: options.errorCode, processStage: options.stage,
+    }), null, 2));
+  });
+
+const vessel = program.command("vessel").description("查询船舶 AIS 和近期到离港动态");
+vessel.command("lookup").argument("<mmsi>").option("--force-refresh", "跳过缓存（可能产生 API 费用）")
+  .action(async (mmsi, options) => console.log(JSON.stringify(await new VesselTrackingService(loadConfig()).lookup(mmsi, { forceRefresh: options.forceRefresh }), null, 2)));
+const watch = vessel.command("watch").description("管理 AISStream 免费实时采集");
+watch.command("add").argument("<mmsi>").option("--label <label>").action((mmsi, options) => {
+  new AisStreamStore(loadConfig()).addWatch(mmsi, options.label);
+  console.log(`已加入船舶监控：${mmsi}`);
+});
+watch.command("remove").argument("<mmsi>").action((mmsi) => {
+  new AisStreamStore(loadConfig()).removeWatch(mmsi);
+  console.log(`已停止船舶监控：${mmsi}`);
+});
+watch.command("list").action(() => console.table(new AisStreamStore(loadConfig()).listWatch()));
+watch.command("run").description("前台运行 AISStream 采集器，Ctrl+C 停止").action(async () => {
+  const controller = new AbortController();
+  process.once("SIGINT", () => controller.abort());
+  process.once("SIGTERM", () => controller.abort());
+  await new AisStreamCollector(loadConfig()).run(controller.signal);
+});
+
+const evaluate = program.command("eval").description("运行垂类 Agent 验收集");
+evaluate.command("troubleshoot").option("--file <path>", "故障黄金集 JSON 路径").action(async (options) => {
+  const config = loadConfig();
+  const file = path.resolve(options.file ?? path.join(dataPaths(config).reports, "system-troubleshooting-gold.json"));
+  console.log(JSON.stringify(await evaluateTroubleshooting(config, file), null, 2));
 });
 
 program.command("get").argument("<chunk-id>").description("读取知识片段及原始来源").action((chunkId) => {

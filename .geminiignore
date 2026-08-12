@@ -1,0 +1,9 @@
+.env
+private-data/
+data/
+obsidian-vault/
+node_modules/
+dist/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

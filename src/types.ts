@@ -37,6 +37,78 @@ export interface AppConfig {
   chunkSize: number;
   chunkOverlap: number;
   topK: number;
+  vesselDataProvider: "hybrid" | "vesselfinder" | "aisstream";
+  vesselFinderApiKey?: string;
+  vesselFinderBaseUrl: string;
+  vesselCacheTtlMinutes: number;
+  vesselPortCallIntervalMinutes: number;
+  vesselIncludeSatellite: boolean;
+  aisStreamApiKey?: string;
+  aisStreamUrl: string;
+  aisStreamMaxAgeMinutes: number;
+}
+
+export interface VesselPortEvent {
+  event: "arrival" | "departure";
+  timestamp: string;
+  port: string | null;
+  country: string | null;
+  locode: string | null;
+  ageHours: number;
+  relativeTimeZh: string;
+}
+
+export interface VesselMovementSnapshot {
+  provider: "vesselfinder" | "aisstream";
+  mmsi: string;
+  fetchedAt: string;
+  cacheHit: boolean;
+  vessel: {
+    name: string | null;
+    imo: number | null;
+    callsign: string | null;
+  };
+  current: {
+    timestamp: string | null;
+    ageMinutes: number | null;
+    latitude: number | null;
+    longitude: number | null;
+    speedKnots: number | null;
+    courseDegrees: number | null;
+    headingDegrees: number | null;
+    navigationStatusCode: number | null;
+    navigationStatus: string;
+    destination: string | null;
+    destinationLocode: string | null;
+    eta: string | null;
+    source: "terrestrial" | "satellite" | "unknown";
+    zone: string | null;
+  };
+  recentEvents: VesselPortEvent[];
+  latestArrival: VesselPortEvent | null;
+  latestDeparture: VesselPortEvent | null;
+  lastVoyage: {
+    departureAt: string | null;
+    lastPort: string | null;
+    lastCountry: string | null;
+    locode: string | null;
+  } | null;
+  summaryZh: string;
+  warnings: string[];
+}
+
+export interface SystemIssueDiagnosis {
+  system: string;
+  module: string | null;
+  transactionOrPage: string | null;
+  errorCode: string | null;
+  symptom: string;
+  processStage: string | null;
+  searchedQueries: string[];
+  evidence: SearchResult[];
+  missingInformation: string[];
+  conclusion: "evidence_found" | "insufficient_evidence";
+  safetyNote: string;
 }
 
 export interface FileInventoryItem {

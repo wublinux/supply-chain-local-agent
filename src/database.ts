@@ -205,12 +205,65 @@ function migrate(db: SqliteDatabase): void {
 
     CREATE INDEX IF NOT EXISTS idx_obsidian_note_chunks_document
       ON obsidian_note_chunks(document_id, review_status);
+
+    CREATE TABLE IF NOT EXISTS vessel_cache (
+      provider TEXT NOT NULL,
+      mmsi TEXT NOT NULL,
+      fetched_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY(provider, mmsi)
+    );
+
+    CREATE TABLE IF NOT EXISTS vessel_watchlist (
+      mmsi TEXT PRIMARY KEY,
+      label TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      added_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ais_latest (
+      mmsi TEXT PRIMARY KEY,
+      observed_at TEXT NOT NULL,
+      position_at TEXT,
+      message_type TEXT NOT NULL,
+      latitude REAL,
+      longitude REAL,
+      speed_knots REAL,
+      course_degrees REAL,
+      heading_degrees REAL,
+      nav_status INTEGER,
+      name TEXT,
+      imo INTEGER,
+      callsign TEXT,
+      destination TEXT,
+      eta TEXT,
+      raw_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ais_observations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mmsi TEXT NOT NULL,
+      observed_at TEXT NOT NULL,
+      message_type TEXT NOT NULL,
+      latitude REAL,
+      longitude REAL,
+      speed_knots REAL,
+      course_degrees REAL,
+      heading_degrees REAL,
+      nav_status INTEGER,
+      raw_json TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ais_observations_mmsi_time
+      ON ais_observations(mmsi, observed_at DESC);
   `);
   ensureColumn(db, "documents", "processor", "TEXT");
   ensureColumn(db, "documents", "structured_at", "TEXT");
   ensureColumn(db, "pages", "visual_text", "TEXT");
   ensureColumn(db, "pages", "locator_json", "TEXT");
   ensureColumn(db, "chunks", "locator_json", "TEXT");
+  ensureColumn(db, "ais_latest", "position_at", "TEXT");
 }
 
 function ensureColumn(db: SqliteDatabase, table: string, column: string, declaration: string): void {

@@ -71,6 +71,11 @@ npm run dev -- review list
 npm run dev -- review approve <document-id> --note "已核对原文和版本"
 npm run dev -- index
 npm run dev -- ask "海运订舱需要核对哪些信息？"
+npm run dev -- troubleshoot "CRM+" "有车号但没有发票" --stage "香港月结"
+npm run dev -- eval troubleshoot
+npm run dev -- vessel watch add 477123456 --label "示例船"
+npm run dev -- vessel watch run
+npm run dev -- vessel lookup 477123456
 npm run dev -- handoff prepare "香港月结交接" -q "SAP 月结" -q "报关异常"
 npm run dev -- handoff create ./templates/handoff-input.json
 npm run dev -- handoff list
@@ -81,6 +86,23 @@ npm run dev -- obsidian sync prepare
 npm run dev -- obsidian sync list
 npm run dev -- obsidian sync approve <review-id> --note "已核对修改和来源"
 npm run dev -- obsidian rebuild
+```
+
+## 垂类 Agent 与 MCP
+
+构建后可用 `supply-chain-mcp` 启动只读 MCP Server，向 Pi MCP Adapter、Gemini CLI 或其他 MCP 客户端提供：
+
+- `kb_search`、`kb_get`、`kb_status`：带审核状态和真实来源定位的知识查询；
+- `system_troubleshoot`：按系统、模块、事务码/页面、错误代码和现象检索 SAP/CRM/OA 故障证据；
+- `vessel_lookup`：按9位 MMSI 查询 AIS 位置、航行状态和近期到离港事件。
+
+SAP/CRM 故障接口只提供有来源的排查候选，不会执行过账、冲销、重推、开票或主数据修改。船舶动态采用 AISStream 免费采集与 VesselFinder 付费即时补查的混合方案，详见 [船舶动态数据方案](docs/vessel-tracking.md)。
+
+故障能力必须用真实问题持续验收。将脱敏格式参考 `templates/troubleshooting-gold.json`，真实问题放入私有 `reports/system-troubleshooting-gold.json`；`kb eval troubleshoot` 会检查预期来源是否进入前5条以及关键答案要素是否命中。
+
+```bash
+npm run build
+node --env-file=.env dist/src/mcp-server.js
 ```
 
 未配置模型时，文本型文件仍可解析并进入 `needs_llm` 状态，`kb index` 会使用 `lexical-only` 模式；扫描件不会被猜测，必须配置视觉模型后重新处理。带 `E-SafeNet LOCK` 等企业加密容器的文件需先在授权客户端解密导出。

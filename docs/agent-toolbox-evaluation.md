@@ -54,5 +54,5 @@ Obsidian Vault（人工知识真源）
 1. 先打开本地 Obsidian Vault，检查迁移笔记和附件。
 2. 安装 Claudian，选择 Pi 作为后端，继续使用现有 Pi 模型配置。
 3. 保留当前 Pi 原生知识库扩展作为受审核查询与交接工具。
-4. 第二阶段实现只读供应链知识库 MCP Server，再同时接入 Gemini CLI 和 Pi MCP Adapter。
+4. 只读供应链 MCP Server 已实现并接入 Gemini CLI 和 Pi MCP Adapter，提供知识检索、SAP/CRM 故障排查和 MMSI 船舶动态工具。
 5. 对任何写入 Vault、批准知识或创建交接的 MCP 操作设置显式人工确认。

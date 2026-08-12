@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "id": "example-crm-001",
+      "system": "CRM+",
+      "symptom": "示例故障现象",
+      "processStage": "示例业务阶段",
+      "expectedSource": "脱敏示例SOP.md",
+      "expectedElements": ["示例关键动作"]
+    }
+  ]
+}

@@ -17,6 +17,11 @@ import { approveObsidianSyncReview, prepareObsidianSyncReviews, rebuildObsidianI
 import { searchKnowledge } from "../src/search.js";
 import type { SearchResult } from "../src/types.js";
 import supplyChainHandoffExtension from "../extensions/supply-chain-kb.ts";
+import { diagnoseSystemIssue } from "../src/troubleshooting.js";
+import { VesselTrackingService } from "../src/vessel.js";
+import { AisStreamStore } from "../src/aisstream.js";
+import { buildSupplyChainMcpServer } from "../src/mcp-server.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 
 const tempDirs: string[] = [];
 afterEach(async () => {
@@ -49,7 +54,7 @@ describe("local knowledge pipeline", () => {
       registerTool: (tool: { name: string }) => { tools.push(tool.name); },
       registerCommand: (name: string) => { commands.push(name); },
     } as any);
-    expect(tools).toEqual(["kb_search", "kb_get", "kb_status", "handoff_prepare", "create_handoff", "handoff_list", "handoff_get"]);
+    expect(tools).toEqual(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vessel_lookup", "handoff_prepare", "create_handoff", "handoff_list", "handoff_get"]);
     expect(commands).toEqual(["handoff", "handoffs", "kb-status", "handoff-approve"]);
     expect(events).toContain("before_agent_start");
   });
@@ -276,5 +281,71 @@ describe("local knowledge pipeline", () => {
     expect(await obsidianVaultStatus(config)).toMatchObject({ safeToExport: true });
     expect((await exportObsidianVault(config)).conflicts).toHaveLength(0);
     expect(await readFile(notePath, "utf8")).toContain("蓝色标签");
+  });
+
+  it("builds an evidence-backed SAP/CRM troubleshooting packet", async () => {
+    const config = await tempConfig();
+    await writeFile(path.join(dataPaths(config).inbox, "CRM故障.md"), "# CRM 故障\n有车号但没有发票时，先在 CRM+ 交货验收单香港视图检查收入凭证号。没有收入凭证号时核对签署状态。");
+    const [ingested] = await ingestItems(config, await buildInventory(config, false));
+    await reviewDocument(config, ingested!.documentId!, "approved", "测试审核");
+    const diagnosis = await diagnoseSystemIssue(config, { system: "CRM+", symptom: "有车号但没有发票", processStage: "香港月结" });
+    expect(diagnosis.conclusion).toBe("evidence_found");
+    expect(diagnosis.evidence[0]).toMatchObject({ reviewStatus: "approved" });
+    expect(diagnosis.safetyNote).toContain("不得");
+  });
+
+  it("normalizes and persistently caches VesselFinder MMSI and port-call responses", async () => {
+    const config = await tempConfig();
+    const now = new Date("2026-08-13T12:00:00.000Z");
+    const calls: string[] = [];
+    const fakeFetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      calls.push(url.pathname);
+      if (url.pathname.endsWith("/vessels")) return new Response(JSON.stringify([{
+        AIS: { MMSI: 477123456, TIMESTAMP: "2026-08-13 11:30:00 UTC", LATITUDE: 22.3, LONGITUDE: 114.2, SPEED: 0, COURSE: 90, HEADING: 511, NAVSTAT: 5, IMO: 9876543, NAME: "TEST SHIP", CALLSIGN: "VRTEST", DESTINATION: "HONG KONG", LOCODE: "HKHKG", ETA: "2026-08-13 10:00:00" },
+        VOYAGE: { LOCODE: "CNSHA", DEPARTURE: "2026-08-10 08:00:00 UTC", LASTPORT: "Shanghai", LASTCOUNTRY: "China" },
+      }]), { status: 200, headers: { "x-api-credit-cost": "2" } });
+      return new Response(JSON.stringify([
+        { PORTCALL: { MMSI: 477123456, EVENT: "ARRIVAL", TIMESTAMP: "2026-08-12 06:00:00 UTC", PORT: "Hong Kong", COUNTRY: "Hong Kong", LOCODE: "HKHKG" } },
+        { PORTCALL: { MMSI: 477123456, EVENT: "DEPARTURE", TIMESTAMP: "2026-08-10 08:00:00 UTC", PORT: "Shanghai", COUNTRY: "China", LOCODE: "CNSHA" } },
+      ]), { status: 200 });
+    }) as typeof fetch;
+    const service = new VesselTrackingService({ ...config, vesselDataProvider: "vesselfinder", vesselFinderApiKey: "test-key" }, fakeFetch, () => now);
+    const first = await service.lookup("477123456");
+    expect(first).toMatchObject({ provider: "vesselfinder", cacheHit: false, current: { navigationStatus: "靠泊", headingDegrees: null }, latestArrival: { port: "Hong Kong" } });
+    expect(first.summaryZh).toContain("1.3天前");
+    const second = await service.lookup("477123456");
+    expect(second.cacheHit).toBe(true);
+    expect(calls).toEqual(["/vessels", "/portcalls"]);
+  });
+
+  it("uses locally collected free AISStream data before a paid fallback", async () => {
+    const config = await tempConfig();
+    const hybrid = { ...config, vesselDataProvider: "hybrid" as const, aisStreamMaxAgeMinutes: 30 };
+    const store = new AisStreamStore(hybrid);
+    store.addWatch("477123456", "测试船");
+    store.ingest({
+      MessageType: "PositionReport",
+      Metadata: { MMSI: 477123456, ShipName: "FREE SHIP", time_utc: "2026-08-13 11:55:00 +0000 UTC" },
+      Message: { PositionReport: { UserID: 477123456, Latitude: 22.31, Longitude: 114.21, Sog: 12.3, Cog: 120, TrueHeading: 121, NavigationalStatus: 0 } },
+    }, new Date("2026-08-13T11:55:00Z"));
+    const snapshot = await new VesselTrackingService(hybrid, (() => { throw new Error("paid fallback must not be called"); }) as typeof fetch, () => new Date("2026-08-13T12:00:00Z")).lookup("477123456");
+    expect(snapshot).toMatchObject({ provider: "aisstream", cacheHit: true, vessel: { name: "FREE SHIP" }, current: { navigationStatus: "航行中（主机推进）", ageMinutes: 5 } });
+    expect(snapshot.warnings[0]).toContain("PortCalls");
+  });
+
+  it("exposes the read-only vertical-agent tools over MCP", async () => {
+    const config = await tempConfig();
+    const server = buildSupplyChainMcpServer(new KnowledgeBase(config));
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const tools = await client.listTools();
+    expect(tools.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["kb_search", "kb_get", "kb_status", "system_troubleshoot", "vessel_lookup"]));
+    const status = await client.callTool({ name: "kb_status", arguments: {} });
+    expect(status.isError).not.toBe(true);
+    await client.close();
+    await server.close();
   });
 });

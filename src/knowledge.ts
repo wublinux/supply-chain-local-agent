@@ -5,6 +5,8 @@ import { getKnowledgeStatus, openDatabase } from "./database.js";
 import { searchKnowledge } from "./search.js";
 import { answerQuestion } from "./answer.js";
 import { approveHandoff, createHandoffDraft, getHandoff, listHandoffs, prepareHandoffEvidence } from "./handoff.js";
+import { diagnoseSystemIssue, type SystemIssueInput } from "./troubleshooting.js";
+import { VesselTrackingService } from "./vessel.js";
 
 export class KnowledgeBase {
   readonly config: AppConfig;
@@ -52,6 +54,14 @@ export class KnowledgeBase {
   status() {
     const db = openDatabase(this.config);
     try { return getKnowledgeStatus(db); } finally { db.close(); }
+  }
+
+  async troubleshoot(input: SystemIssueInput) {
+    return await diagnoseSystemIssue(this.config, input);
+  }
+
+  async lookupVessel(mmsi: string, options: { forceRefresh?: boolean } = {}) {
+    return await new VesselTrackingService(this.config).lookup(mmsi, options);
   }
 
   async prepareHandoff(subject: string, queries: string[] = [], topK = 5) {
